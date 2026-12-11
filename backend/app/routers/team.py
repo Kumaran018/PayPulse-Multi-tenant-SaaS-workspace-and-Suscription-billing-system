@@ -2,9 +2,7 @@ from datetime import datetime, timezone
 import secrets
 from typing import Any, Dict, List, Optional
 
-from bson import ObjectId
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.audit import log_audit_event
 from app.auth import (
@@ -19,7 +17,7 @@ from app.auth import (
     verify_password,
 )
 from app.config import get_settings
-from app.database import get_db
+from app.database import Database, ObjectId, get_db
 from app.email_service import (
     build_invite_url,
     send_invite_email,
@@ -109,7 +107,7 @@ def _normalize_assignable_role(raw_role: str) -> str:
 
 
 async def _ensure_custom_role_if_new(
-    db: AsyncIOMotorDatabase,
+    db: Database,
     organization_id: str,
     role_name: str,
     access_level: Optional[str],
@@ -149,7 +147,7 @@ async def _ensure_custom_role_if_new(
 @router.get("/roles", response_model=List[CustomRoleResponse])
 async def list_custom_roles(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     docs = await db.custom_roles.find({"organizationId": org_id}).sort(
@@ -162,7 +160,7 @@ async def list_custom_roles(
 async def create_custom_role(
     payload: CustomRoleCreateRequest,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     role_name = _normalize_assignable_role(payload.name)
@@ -210,7 +208,7 @@ async def create_custom_role(
 async def delete_custom_role(
     role_id: str,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     role_oid = parse_object_id(role_id, label="roleId")
@@ -228,7 +226,7 @@ async def delete_custom_role(
 @router.get("", response_model=List[TeamMemberResponse])
 async def list_team_members(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     pairs = await list_org_members(db, org_id)
@@ -239,7 +237,7 @@ async def list_team_members(
 async def add_team_member(
     payload: AddMemberRequest,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     org_doc = current_user["organization"]
@@ -312,7 +310,7 @@ async def add_team_member(
 @router.get("/invites", response_model=List[InviteResponse])
 async def list_invites(
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     docs = await db.invites.find({"organizationId": org_id}).sort(
@@ -326,7 +324,7 @@ async def create_invite(
     payload: CreateInviteRequest,
     request: Request,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     org_doc = current_user["organization"]
@@ -415,7 +413,7 @@ async def resend_invite_email(
     invite_id: str,
     request: Request,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     oid = parse_object_id(invite_id, "invite")
@@ -459,7 +457,7 @@ async def resend_invite_email(
 async def delete_invite(
     invite_id: str,
     current_user: Dict[str, Any] = Depends(require_roles("Owner")),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     oid = parse_object_id(invite_id, "invite")
@@ -485,7 +483,7 @@ async def delete_invite(
 @router.get("/smtp-config", response_model=SmtpConfigStatusResponse)
 async def get_smtp_config(
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     doc = await db.smtp_configs.find_one({"organizationId": org_id})
@@ -512,7 +510,7 @@ async def get_smtp_config(
 async def save_smtp_config(
     payload: SmtpConfigRequest,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     now = datetime.now(timezone.utc)
@@ -560,7 +558,7 @@ async def save_smtp_config(
 @router.get("/invites/info/{token}")
 async def get_invite_info(
     token: str,
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     invite_doc = await db.invites.find_one({"token": token})
     if not invite_doc:
@@ -585,7 +583,7 @@ async def accept_invite(
     token: str,
     payload: Optional[AcceptInviteRequest] = Body(default=None),
     current_user: Optional[Dict[str, Any]] = Depends(get_optional_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     invite_doc = await db.invites.find_one({"token": token})
     if not invite_doc:
@@ -703,7 +701,7 @@ async def update_member_role(
     member_id: str,
     payload: UpdateMemberRoleRequest,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     parse_object_id(member_id, label="memberId")

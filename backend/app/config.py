@@ -1,5 +1,7 @@
 from functools import lru_cache
 from typing import List
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -7,14 +9,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Application settings loaded from environment variables or .env."""
 
-    MONGO_URI: str = Field(
-        default="mongodb://localhost:27017/paypulse",
-        validation_alias=AliasChoices("MONGO_URI", "MONGO_URL"),
+    # Supabase PostgreSQL connection string (Transaction/Session Pooler or Direct URI)
+    DATABASE_URL: str = Field(
+        default="",
+        validation_alias=AliasChoices("DATABASE_URL", "SUPABASE_DB_URL", "POSTGRES_URL"),
     )
-    MONGO_DB_NAME: str = Field(
-        default="paypulse",
-        validation_alias=AliasChoices("MONGO_DB_NAME", "DB_NAME"),
-    )
+    # Local fallback SQLite file when DATABASE_URL is not configured yet
+    LOCAL_SQLITE_PATH: str = "paypulse_local.db"
+
+    # Optional Supabase Storage credentials for binary file transfers bucket
+    SUPABASE_URL: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_STORAGE_BUCKET: str = "transfers"
+
     JWT_SECRET: str = "dev-insecure-secret-change-in-production"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
@@ -44,6 +51,31 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> List[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def normalized_database_url(self) -> str:
+        raw = (self.DATABASE_URL or "").strip()
+        if not raw:
+            return ""
+        if raw.startswith("postgres://"):
+            raw = "postgresql://" + raw[len("postgres://") :]
+        parsed = urlparse(raw)
+        if parsed.query:
+            filtered_qs = [
+                (k, v)
+                for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+                if k.lower() not in {"pgbouncer", "connection_limit", "pool_timeout"}
+            ]
+            raw = urlunparse(parsed._replace(query=urlencode(filtered_qs)))
+        return raw
+
+    @property
+    def is_postgres(self) -> bool:
+        return self.normalized_database_url.startswith("postgresql://")
+
+    @property
+    def has_supabase_storage(self) -> bool:
+        return bool(self.SUPABASE_URL.strip() and self.SUPABASE_SERVICE_ROLE_KEY.strip())
 
 
 @lru_cache()

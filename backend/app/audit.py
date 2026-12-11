@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
-from motor.motor_asyncio import AsyncIOMotorDatabase
+
+from app.database import Database
 
 
 async def log_audit_event(
-    db: AsyncIOMotorDatabase,
+    db: Database,
     organization_id: str,
     actor_name: str,
     actor_role: str,

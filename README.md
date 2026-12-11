@@ -1,6 +1,6 @@
 # PayPulse — Multi-Tenant B2B SaaS Workspace & Operations Platform
 
-PayPulse is a production-ready multi-tenant B2B SaaS workspace platform built with **FastAPI**, **MongoDB + GridFS**, and **React + Vite**. It features strict tenant isolation, dedicated **Owner** and **Member** dashboards, direct NPCI UPI QR + Razorpay 3-step GST billing, persistent **GridFS** multi-format file transfers, role-gated private vaults, immutable audit logs, live messaging, and scoped workspace API keys.
+PayPulse is a production-ready multi-tenant B2B SaaS workspace platform built with **FastAPI**, **Supabase PostgreSQL (+ Supabase Storage)**, and **React + Vite**. It features strict tenant isolation, dedicated **Owner** and **Member** dashboards, direct NPCI UPI QR + Razorpay 3-step GST billing, persistent multi-format file transfers, role-gated private vaults, immutable audit logs, live messaging, and scoped workspace API keys.
 
 ---
 
@@ -24,7 +24,8 @@ flowchart LR
         OrgScope --> DevKeys["Scoped API Keys (pp_live_...)<br/>& Webhook Tester"]
     end
 
-    CoreServices --> Mongo[("MongoDB Atlas / Local<br/>Collections + GridFS Bucket")]
+    CoreServices --> SupaDB[("Supabase PostgreSQL<br/>(asyncpg + JSONB Tables + BYTEA)")]
+    Transfers -.->|Optional Bucket| SupaStore["Supabase Storage<br/>(transfers bucket)"]
     Billing -.->|NPCI Deep Link / HMAC| UPI["UPI Apps / Razorpay"]
 ```
 
@@ -34,7 +35,7 @@ flowchart LR
 
 - **Multi-Tenant Organization Isolation & Switcher:** Users can belong to multiple company workspaces via `memberships` (`userId`, `organizationId`, `role`) and switch workspaces seamlessly with freshly scoped JWT tokens (`POST /api/workspaces/switch/{orgId}`).
 - **Separate Owner & Member Portals & Dashboards:** Dedicated login/signup portals route Workspace Owners/Management to the full administrative console (`/dashboard`) and Workspace Members to a streamlined Member Dashboard (`/member-dashboard`) with **"Assigned Tasks by Owner"**, filtered Shared Vault access, Team Directory, and Messaging.
-- **Persistent MongoDB GridFS File Transfers (`/transfers`):** Bidirectional multi-file uploads supporting Word (`.doc`, `.docx`), Excel (`.xls`, `.xlsx`, `.csv`), PowerPoint (`.ppt`, `.pptx`), PDF, ZIP archives, and arbitrary media—stored in MongoDB GridFS (`transfers` bucket) with per-recipient targeting, unread transfer badges, individual downloads with original MIME headers, and on-the-fly `.zip` bundle streaming.
+- **Persistent Supabase File Transfers (`/transfers`):** Bidirectional multi-file uploads supporting Word (`.doc`, `.docx`), Excel (`.xls`, `.xlsx`, `.csv`), PowerPoint (`.ppt`, `.pptx`), PDF, ZIP archives, and arbitrary media—persisted in Supabase PostgreSQL `transfer_files` (`BYTEA`) or optional **Supabase Storage** (`transfers` bucket) with per-recipient targeting, unread transfer badges, individual downloads with original MIME headers, and on-the-fly `.zip` bundle streaming.
 - **3-Step Payment Gateway & 18% GST Invoices (`/billing`):**
   - Supports **FREE** (10 seats), **PRO** (`₹999/mo`, 30 seats), **BUSINESS** (`₹2,500/mo`, 60 seats), **ENTERPRISE** (`₹5,000/mo`, 120 seats), and **CORPORATE** (`₹12,000/mo`, unlimited seats).
   - Generates real scannable NPCI UPI QR codes (`qrcode.react`) with 12-digit UTR verification or optional **Razorpay** HMAC-SHA256 verification, idempotency key protection, subtotal + `18% GST` tax breakdown, and downloadable GST receipts.
@@ -51,9 +52,9 @@ flowchart LR
 
 | Layer | Technologies |
 | --- | --- |
-| **Backend** | Python 3.12, FastAPI, Pydantic v2, Motor (async MongoDB), MongoDB GridFS, `python-jose` (JWT), `bcrypt` / `passlib` |
+| **Backend** | Python 3.12+, FastAPI, Pydantic v2, `asyncpg` (PostgreSQL async pool), `httpx` (Supabase Storage), `python-jose` (JWT), `bcrypt` |
 | **Frontend** | React 19, Vite, Tailwind CSS, Lucide Icons, `qrcode.react` |
-| **Database** | MongoDB (collections + `transfers` GridFS bucket) |
+| **Database & Storage** | Supabase PostgreSQL (14 auto-migrated JSONB tables + `transfer_files` + optional Supabase Storage bucket); local SQLite (`aiosqlite`) fallback when `DATABASE_URL` is blank |
 | **Deployment** | Render (`render.yaml` + `backend/Procfile`), Vercel (`frontend/vercel.json`), Netlify (`frontend/public/_redirects`) |
 
 ---
@@ -63,7 +64,7 @@ flowchart LR
 ### Prerequisites
 - **Node.js** 18+ and `npm`
 - **Python** 3.11+
-- **MongoDB** running locally (`mongodb://localhost:27017`) or a **MongoDB Atlas** connection string
+- A free **Supabase** PostgreSQL project (or leave `DATABASE_URL` blank for automatic local SQLite testing)
 
 ### 1. Configure Environment Variables
 
@@ -75,7 +76,8 @@ cp frontend/.env.example frontend/.env
 ```
 
 In `backend/.env`:
-- Set `MONGO_URL` (e.g., `mongodb://localhost:27017/paypulse` or your Atlas SRV string) and `DB_NAME=paypulse`.
+- Set `DATABASE_URL` to your Supabase PostgreSQL Pooler URI (found under **Supabase → Connect → Transaction/Session Pooler**).
+- *(Optional)* Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to offload uploaded files to Supabase Storage; if omitted, files are stored cleanly in Supabase PostgreSQL `transfer_files`.
 - Set a strong random `JWT_SECRET`.
 - Set `MERCHANT_UPI_ID` and `MERCHANT_NAME` for live UPI QR checkout (leave `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` blank for Direct UPI QR mode).
 
@@ -85,7 +87,6 @@ In `frontend/.env`:
 ### 2. Install Dependencies
 
 ```bash
-# Backend virtual environment
 cd backend
 python -m venv .venv
 # Windows: .venv\Scripts\activate
@@ -93,7 +94,6 @@ python -m venv .venv
 pip install -r requirements.txt
 cd ..
 
-# Frontend dependencies
 cd frontend
 npm install
 cd ..
@@ -113,20 +113,22 @@ npm run dev
 
 ---
 
-## Cloud Deployment Guide
+## Cloud Deployment Guide (Supabase + Render + Vercel)
 
-### 1. Database (MongoDB Atlas)
-1. Create a free M0 cluster on MongoDB Atlas and create a database user.
-2. Copy the SRV connection string (`mongodb+srv://...`) for `MONGO_URL`.
+### 1. Database (Supabase — Free Tier)
+1. Create a free project on [supabase.com](https://supabase.com).
+2. Click **Connect** at the top of your Supabase dashboard → choose **Session Pooler** (port `5432`) or **Transaction Pooler** (port `6543`) for IPv4 compatibility with Render.
+3. Copy the `postgresql://...` connection string (replacing `[YOUR-PASSWORD]` with your database password).
 
 ### 2. Backend (Render)
-1. Push this repository to GitHub and connect it in **Render** as a Blueprint (`render.yaml`) or Web Service with Root Directory `backend`.
+1. Push this repository to GitHub and connect it in **Render** as a Web Service with **Root Directory** = `backend` (or Blueprint via `render.yaml`).
 2. Render runs `pip install -r requirements.txt` and starts `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
-3. Configure environment variables (`MONGO_URL`, `DB_NAME`, `JWT_SECRET`, `CORS_ORIGINS`, `FRONTEND_URL`, `MERCHANT_UPI_ID`).
-4. Verify deployment health at `https://<your-render-service>.onrender.com/api/health`.
+3. Configure environment variables (`DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGINS`, `FRONTEND_URL`, `MERCHANT_UPI_ID`). Tables and indexes are created automatically on startup.
+4. Verify deployment health at `https://<your-render-service>.onrender.com/api/health` (`"engine": "supabase-postgres"`).
 
 ### 3. Frontend (Vercel or Netlify)
 1. Import the repository with **Root Directory** set to `frontend`.
 2. Build command: `npm run build`, Output directory: `dist`.
 3. Add environment variable `VITE_API_URL=https://<your-render-service>.onrender.com`.
-4. SPA rewrites are preconfigured in `frontend/vercel.json` (Vercel) and `frontend/public/_redirects` (Netlify), ensuring refreshes on `/dashboard`, `/member-dashboard`, `/transfers`, and `/billing` resolve cleanly.
+4. Update `CORS_ORIGINS` and `FRONTEND_URL` on Render with your live `https://<your-app>.vercel.app` URL.
+5. SPA rewrites are preconfigured in `frontend/vercel.json` (Vercel) and `frontend/public/_redirects` (Netlify), ensuring refreshes on `/dashboard`, `/member-dashboard`, `/transfers`, and `/billing` resolve cleanly.

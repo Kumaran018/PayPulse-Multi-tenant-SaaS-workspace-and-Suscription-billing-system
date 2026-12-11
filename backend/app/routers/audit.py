@@ -1,10 +1,9 @@
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.auth import get_current_user
-from app.database import get_db
+from app.database import Database, get_db
 from app.models import AuditLogResponse
 from app.serializers import serialize_audit_log
 
@@ -16,7 +15,7 @@ async def list_audit_logs(
     action: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     query: Dict[str, Any] = {"organizationId": current_user["organizationId"]}
     if action and action != "ALL":

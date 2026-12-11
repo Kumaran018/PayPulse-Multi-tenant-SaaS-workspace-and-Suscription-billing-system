@@ -6,11 +6,10 @@ import secrets
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.audit import log_audit_event
 from app.auth import get_current_user, parse_object_id, require_management
-from app.database import get_db
+from app.database import Database, get_db
 from app.models import (
     ApiKeyCreateRequest,
     ApiKeyCreatedResponse,
@@ -26,7 +25,7 @@ router = APIRouter(prefix="/api/developers", tags=["Developers & API"])
 @router.get("/keys", response_model=List[ApiKeyResponse])
 async def list_api_keys(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     docs = (
         await db.api_keys.find({"organizationId": current_user["organizationId"]})
@@ -44,7 +43,7 @@ async def list_api_keys(
 async def create_api_key(
     body: ApiKeyCreateRequest,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     name = body.name.strip()
     if len(name) < 2:
@@ -91,7 +90,7 @@ async def create_api_key(
 async def revoke_api_key(
     key_id: str,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     oid = parse_object_id(key_id, "API key")
     org_id = current_user["organizationId"]
@@ -119,7 +118,7 @@ async def revoke_api_key(
 async def send_test_webhook(
     body: WebhookTestRequest,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     """Simulate a signed workspace webhook event delivery with HTTP 200 OK JSON preview."""
     org_id = current_user["organizationId"]

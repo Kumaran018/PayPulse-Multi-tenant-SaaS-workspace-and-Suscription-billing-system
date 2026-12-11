@@ -21,6 +21,10 @@ frontend/.env.local
 frontend/dist/
 .vite/
 backend/uploads/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
 
 # OS / Editor
 .DS_Store

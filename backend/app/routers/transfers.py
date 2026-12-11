@@ -10,14 +10,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
-from bson import ObjectId
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.audit import log_audit_event
 from app.auth import get_current_user, parse_object_id
-from app.database import get_db, get_gridfs_bucket
+from app.database import Database, ObjectId, get_db, get_gridfs_bucket
 from app.memberships import get_org_member
 from app.models import TransferFileItem, TransferResponse
 from app.serializers import ensure_utc
@@ -206,7 +204,7 @@ async def list_transfers(
     scope: str = Query(default="all"),
     fmt: str = Query(default="ALL"),
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     uid = current_user["id"]
@@ -245,7 +243,7 @@ async def list_transfers(
 @router.get("/unread-count")
 async def get_unread_transfer_count(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     uid = current_user["id"]
@@ -269,7 +267,7 @@ async def get_unread_transfer_count(
 @router.post("/mark-all-seen")
 async def mark_all_transfers_seen(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     uid = current_user["id"]
@@ -293,7 +291,7 @@ async def mark_all_transfers_seen(
 async def mark_transfer_seen(
     transfer_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     oid = parse_object_id(transfer_id, label="transferId")
     doc = await db.file_transfers.find_one({"_id": oid})
@@ -317,7 +315,7 @@ async def upload_transfer(
     recipientId: Optional[str] = Form(default=None),
     recipientIds: Optional[str] = Form(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     if not files:
         raise HTTPException(
@@ -470,7 +468,7 @@ async def download_transfer_file(
     transfer_id: str,
     file_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     oid = parse_object_id(transfer_id, label="transferId")
     doc = await db.file_transfers.find_one({"_id": oid})
@@ -549,7 +547,7 @@ async def download_transfer_file(
 async def download_transfer_zip(
     transfer_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     oid = parse_object_id(transfer_id, label="transferId")
     doc = await db.file_transfers.find_one({"_id": oid})
@@ -613,7 +611,7 @@ async def download_transfer_zip(
 async def delete_transfer(
     transfer_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     oid = parse_object_id(transfer_id, label="transferId")
     org_id = current_user["organizationId"]

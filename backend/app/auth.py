@@ -2,15 +2,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Optional
 
 import bcrypt
-from bson import ObjectId
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
-from motor.motor_asyncio import AsyncIOMotorDatabase
 from passlib.context import CryptContext
 
 from app.config import get_settings
-from app.database import get_db
+from app.database import Database, ObjectId, get_db
 from app.models import MANAGEMENT_ROLES
 
 security = HTTPBearer(auto_error=False)
@@ -63,7 +61,7 @@ def parse_object_id(value: str, label: str = "ID") -> ObjectId:
 
 
 async def ensure_membership(
-    db: AsyncIOMotorDatabase,
+    db: Database,
     user_id: str,
     organization_id: str,
     role: str,
@@ -92,7 +90,7 @@ async def ensure_membership(
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ) -> Dict[str, Any]:
     if credentials is None or not credentials.credentials:
         raise HTTPException(
@@ -178,7 +176,7 @@ async def get_current_user(
 
 async def get_optional_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ) -> Optional[Dict[str, Any]]:
     if credentials is None or not credentials.credentials:
         return None

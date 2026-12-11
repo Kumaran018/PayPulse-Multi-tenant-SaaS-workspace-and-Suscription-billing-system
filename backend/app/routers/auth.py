@@ -1,13 +1,11 @@
 from datetime import datetime, timezone
 import re
 
-from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.audit import log_audit_event
 from app.auth import create_access_token, ensure_membership, hash_password, verify_password
-from app.database import get_db
+from app.database import Database, ObjectId, get_db
 from app.memberships import count_org_members
 from app.models import (
     AuthResponse,
@@ -24,7 +22,7 @@ router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     payload: RegisterRequest,
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     normalized_email = payload.email.strip().lower()
     existing_user = await db.users.find_one({"email": normalized_email})
@@ -97,7 +95,7 @@ async def register(
 @router.post("/register-member", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register_member(
     payload: MemberRegisterRequest,
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     normalized_email = payload.email.strip().lower()
     existing_user = await db.users.find_one({"email": normalized_email})
@@ -217,7 +215,7 @@ async def register_member(
 @router.post("/login", response_model=AuthResponse)
 async def login(
     payload: LoginRequest,
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     normalized_email = payload.email.strip().lower()
     user_doc = await db.users.find_one({"email": normalized_email})

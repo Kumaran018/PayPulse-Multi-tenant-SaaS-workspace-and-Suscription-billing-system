@@ -1,13 +1,11 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.audit import log_audit_event
 from app.auth import create_access_token, ensure_membership, get_current_user
-from app.database import get_db
+from app.database import Database, ObjectId, get_db
 from app.models import (
     AuthResponse,
     CreateWorkspaceRequest,
@@ -22,7 +20,7 @@ router = APIRouter(prefix="/api/workspaces", tags=["Multi-Workspace"])
 @router.get("", response_model=List[WorkspaceMembershipItem])
 async def list_my_workspaces(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     user_id = current_user["id"]
     active_org_id = current_user["organizationId"]
@@ -65,7 +63,7 @@ async def list_my_workspaces(
 async def create_workspace(
     payload: CreateWorkspaceRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     user_id = current_user["id"]
     company_name = payload.companyName.strip()
@@ -114,7 +112,7 @@ async def create_workspace(
 async def switch_workspace(
     org_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     if not ObjectId.is_valid(org_id):
         raise HTTPException(

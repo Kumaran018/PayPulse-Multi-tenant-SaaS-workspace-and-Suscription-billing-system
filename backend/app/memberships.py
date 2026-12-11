@@ -1,12 +1,11 @@
 from typing import Any, Dict, List, Optional, Tuple
-from bson import ObjectId
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.auth import ensure_membership
+from app.database import Database, ObjectId
 
 
 async def sync_legacy_org_memberships(
-    db: AsyncIOMotorDatabase, organization_id: str
+    db: Database, organization_id: str
 ) -> None:
     """Backfill memberships for any pre-existing users tied to organizationId."""
     legacy_users = await db.users.find(
@@ -17,14 +16,14 @@ async def sync_legacy_org_memberships(
 
 
 async def count_org_members(
-    db: AsyncIOMotorDatabase, organization_id: str
+    db: Database, organization_id: str
 ) -> int:
     await sync_legacy_org_memberships(db, organization_id)
     return await db.memberships.count_documents({"organizationId": organization_id})
 
 
 async def list_org_members(
-    db: AsyncIOMotorDatabase, organization_id: str
+    db: Database, organization_id: str
 ) -> List[Tuple[Dict[str, Any], str]]:
     await sync_legacy_org_memberships(db, organization_id)
     memberships = await db.memberships.find(
@@ -43,7 +42,7 @@ async def list_org_members(
 
 
 async def get_org_member(
-    db: AsyncIOMotorDatabase, organization_id: str, member_id: str
+    db: Database, organization_id: str, member_id: str
 ) -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
     if not ObjectId.is_valid(member_id):
         return None

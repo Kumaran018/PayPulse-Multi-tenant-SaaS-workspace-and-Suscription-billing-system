@@ -4,13 +4,11 @@ from typing import Any, Dict, List
 import uuid
 import zipfile
 
-from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.audit import log_audit_event
 from app.auth import get_current_user, require_management
-from app.database import get_db, get_gridfs_bucket
+from app.database import Database, ObjectId, get_db, get_gridfs_bucket
 from app.memberships import count_org_members, list_org_members
 from app.models import PLAN_CONFIG, SeedDemoResponse, WorkspaceResponse
 from app.serializers import serialize_organization
@@ -36,7 +34,7 @@ def _build_valid_ooxml_bytes(root_xml_path: str, inner_xml: str) -> bytes:
 @router.get("", response_model=WorkspaceResponse)
 async def get_workspace(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     org_doc = current_user["organization"]
@@ -63,7 +61,7 @@ async def get_workspace(
 @router.post("/seed-demo", response_model=SeedDemoResponse)
 async def seed_demo_data(
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     """Populate realistic enterprise tasks, vault notes, GridFS transfers, and audit logs."""
     org_id = current_user["organizationId"]

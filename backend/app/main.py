@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.database import close_database, ensure_indexes, get_client, get_database
+from app.database import close_database, ensure_indexes, get_database
 from app.routers import (
     audit,
     auth,
@@ -65,23 +65,24 @@ app.include_router(developers.router)
 @app.get("/api/health", tags=["Health"])
 async def health_check():
     db_status = "unknown"
-    gridfs_status = "unknown"
+    engine_name = "unknown"
+    storage_status = "unavailable"
+    storage_mode = "unknown"
     try:
-        client = get_client()
-        await client.admin.command("ping")
+        db = await get_database()
+        engine_name, storage_mode = await db.ping()
         db_status = "connected"
-        db = get_database()
-        await db["transfers.files"].estimated_document_count()
-        gridfs_status = "ready"
+        storage_status = "ready"
     except Exception:
-        if db_status != "connected":
-            db_status = "unreachable"
-        gridfs_status = "unavailable"
+        db_status = "unreachable"
+        storage_status = "unavailable"
 
     return {
         "status": "ok" if db_status == "connected" else "degraded",
         "service": "PayPulse API",
         "database": db_status,
-        "gridfs": gridfs_status,
+        "engine": engine_name,
+        "storage": storage_mode,
+        "gridfs": storage_status,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }

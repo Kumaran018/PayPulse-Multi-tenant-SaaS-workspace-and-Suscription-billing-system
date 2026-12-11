@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.audit import log_audit_event
 from app.auth import (
@@ -10,7 +9,7 @@ from app.auth import (
     parse_object_id,
     require_roles,
 )
-from app.database import get_db
+from app.database import Database, get_db
 from app.models import PLAN_CONFIG, VaultNoteCreateRequest, VaultNoteResponse
 from app.serializers import serialize_vault_note
 
@@ -20,7 +19,7 @@ router = APIRouter(prefix="/api/vault", tags=["Private Vault"])
 @router.get("", response_model=List[VaultNoteResponse])
 async def list_vault_notes(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     query: Dict[str, Any] = {"organizationId": current_user["organizationId"]}
     # Strict Owner-only visibility enforcement: members only see ALL_MEMBERS notes
@@ -36,7 +35,7 @@ async def list_vault_notes(
 async def create_vault_note(
     payload: VaultNoteCreateRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     org_doc = current_user["organization"]
@@ -95,7 +94,7 @@ async def create_vault_note(
 async def delete_vault_note(
     note_id: str,
     current_user: Dict[str, Any] = Depends(require_roles("Owner")),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     note_oid = parse_object_id(note_id, label="noteId")

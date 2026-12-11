@@ -9,10 +9,14 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.7
-      - key: MONGO_URL
+      - key: DATABASE_URL
         sync: false
-      - key: DB_NAME
-        value: paypulse
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: transfers
       - key: JWT_SECRET
         generateValue: true
       - key: CORS_ORIGINS

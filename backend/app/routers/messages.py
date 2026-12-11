@@ -2,10 +2,9 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.auth import get_current_user
-from app.database import get_db
+from app.database import Database, get_db
 from app.memberships import get_org_member, list_org_members
 from app.models import (
     DirectChatThreadResponse,
@@ -23,7 +22,7 @@ def _conversation_key(user_a: str, user_b: str) -> str:
 
 
 async def _require_workspace_peer(
-    db: AsyncIOMotorDatabase,
+    db: Database,
     organization_id: str,
     current_user_id: str,
     peer_id: str,
@@ -45,7 +44,7 @@ async def _require_workspace_peer(
 @router.get("/threads", response_model=List[DirectChatThreadResponse])
 async def list_chat_threads(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     uid = current_user["id"]
@@ -108,7 +107,7 @@ async def list_chat_threads(
 @router.get("/unread-count")
 async def get_unread_message_count(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     count = await db.direct_messages.count_documents(
         {
@@ -124,7 +123,7 @@ async def get_unread_message_count(
 async def get_conversation(
     peer_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     uid = current_user["id"]
@@ -164,7 +163,7 @@ async def send_direct_message(
     peer_id: str,
     body: DirectMessageCreateRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     uid = current_user["id"]

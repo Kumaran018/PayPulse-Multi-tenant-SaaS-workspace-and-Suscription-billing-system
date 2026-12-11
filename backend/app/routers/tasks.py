@@ -5,7 +5,6 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.audit import log_audit_event
 from app.auth import (
@@ -13,7 +12,7 @@ from app.auth import (
     parse_object_id,
     require_management,
 )
-from app.database import get_db
+from app.database import Database, get_db
 from app.memberships import get_org_member, list_org_members
 from app.models import (
     TaskCreateRequest,
@@ -27,7 +26,7 @@ router = APIRouter(prefix="/api/tasks", tags=["Tasks"])
 
 
 async def _resolve_assignee(
-    db: AsyncIOMotorDatabase,
+    db: Database,
     organization_id: str,
     user_id: Optional[str],
 ) -> Optional[Dict[str, str]]:
@@ -49,7 +48,7 @@ async def _resolve_assignee(
 
 
 async def _org_role_lookup(
-    db: AsyncIOMotorDatabase, organization_id: str
+    db: Database, organization_id: str
 ) -> Dict[str, str]:
     members = await list_org_members(db, organization_id)
     return {str(doc["_id"]): role for doc, role in members}
@@ -59,7 +58,7 @@ async def _org_role_lookup(
 async def list_tasks(
     status_filter: Optional[TaskStatusType] = Query(default=None, alias="status"),
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     query: Dict[str, Any] = {"organizationId": org_id}
@@ -75,7 +74,7 @@ async def list_tasks(
 @router.get("/export/csv")
 async def export_tasks_csv(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     org_doc = current_user["organization"]
@@ -126,7 +125,7 @@ async def export_tasks_csv(
 async def create_task(
     payload: TaskCreateRequest,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     org_doc = current_user["organization"]
@@ -194,7 +193,7 @@ async def update_task(
     task_id: str,
     payload: TaskUpdateRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     task_oid = parse_object_id(task_id, label="taskId")
@@ -302,7 +301,7 @@ async def update_task(
 async def delete_task(
     task_id: str,
     current_user: Dict[str, Any] = Depends(require_management),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     task_oid = parse_object_id(task_id, label="taskId")

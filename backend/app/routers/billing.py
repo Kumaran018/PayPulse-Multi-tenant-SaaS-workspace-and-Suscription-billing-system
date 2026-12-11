@@ -10,14 +10,12 @@ import urllib.error
 from urllib.parse import quote
 import urllib.request
 
-from bson import ObjectId
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, status
-from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.audit import log_audit_event
 from app.auth import get_current_user, require_roles
 from app.config import get_settings
-from app.database import get_db
+from app.database import Database, ObjectId, get_db
 from app.memberships import count_org_members
 from app.models import (
     CreateOrderRequest,
@@ -59,7 +57,7 @@ def _build_invoice_description(target_plan: str, plan_cfg: Dict[str, Any]) -> st
 
 
 async def _apply_plan_upgrade(
-    db: AsyncIOMotorDatabase,
+    db: Database,
     *,
     org_id: str,
     current_plan: str,
@@ -201,7 +199,7 @@ async def create_payment_order(
         default=None, alias="Idempotency-Key"
     ),
     current_user: Dict[str, Any] = Depends(require_roles("Owner")),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     org_doc = current_user["organization"]
@@ -331,7 +329,7 @@ async def verify_payment(
         default=None, alias="Idempotency-Key"
     ),
     current_user: Dict[str, Any] = Depends(require_roles("Owner")),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     org_doc = current_user["organization"]
@@ -494,7 +492,7 @@ async def upgrade_plan(
         default=None, alias="Idempotency-Key"
     ),
     current_user: Dict[str, Any] = Depends(require_roles("Owner")),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     org_doc = current_user["organization"]
@@ -543,7 +541,7 @@ async def upgrade_plan(
 async def downgrade_plan(
     payload: Optional[DowngradeRequest] = Body(default=None),
     current_user: Dict[str, Any] = Depends(require_roles("Owner")),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     org_doc = current_user["organization"]
@@ -620,7 +618,7 @@ async def downgrade_plan(
 @router.get("/invoices", response_model=List[InvoiceResponse])
 async def list_invoices(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: Database = Depends(get_db),
 ):
     org_id = current_user["organizationId"]
     cursor = db.invoices.find({"organizationId": org_id}).sort("createdAt", -1)
