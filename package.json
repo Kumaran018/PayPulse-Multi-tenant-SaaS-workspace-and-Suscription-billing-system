@@ -1,0 +1,12 @@
+{
+  "name": "paypulse-fullstack",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PayPulse — Multi-Tenant SaaS Workspace & Subscription Billing System",
+  "scripts": {
+    "dev": "node dev.mjs",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "build": "npm --prefix frontend run build"
+  }
+}

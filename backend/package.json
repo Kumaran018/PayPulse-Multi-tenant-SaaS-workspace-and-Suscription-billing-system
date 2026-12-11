@@ -1,0 +1,9 @@
+{
+  "name": "paypulse-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PayPulse FastAPI Multi-Tenant SaaS Backend",
+  "scripts": {
+    "dev": "uvicorn app.main:app --reload --host 0.0.0.0 --port 8000"
+  }
+}
